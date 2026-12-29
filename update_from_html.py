@@ -64,7 +64,7 @@ def parse_item(li):
         "publication_name": {"ja": venue}, "event": {"ja": venue},
         "publication_date": when, "from_date": when,
         "referee": "査読有り" in labels, "invited": "招待有り" in labels,
-        "see_also": [{"label": "url", "@id": url[1]}] if url else [],
+        "see_also": [{"label": "url", "@id": html.unescape(url[1])}] if url else [],
     }
 
 
@@ -122,36 +122,64 @@ def title_of(row):
     return text(re.sub(r'<span class="badge">.*?</span>', "", cell(row, "title")))
 
 
+def started(row):
+    """一覧の日付欄。期間表記は開始側だけを返す。"""
+    return text(cell(row, "when")).split(" – ")[0]
+
+
 def apply(pages, kind, items):
-    """追加・変更を日本語版と英語版の同じ位置に反映する。"""
-    render = {lang: build.RENDERERS[kind][0] for lang in pages}
-    log = []
+    """追加と状態の変更を、日本語版と英語版の同じ位置に反映する。
+
+    題名と日付が同じものは掲載済みとみなす。上書きするのは「投稿中・採録決定」の論文だけで、
+    同じ題名で日付が違うものは別の項目として追加する（既存の項目は消さない）。
+    """
+    render = build.RENDERERS[kind][0]
+    pending = {build.TEXT["ja"]["submitted"], build.TEXT["ja"]["accepted"]}
+    rows = {lang: entries(page, kind, lang) for lang, page in pages.items()}
+    titles = [key(title_of(r)) for r in rows["ja"]]
+    claimed, rest, log = set(), [], []
+
+    def candidate(item, condition):
+        name = key(item["paper_title"]["ja"])
+        return next((i for i, r in enumerate(rows["ja"])
+                     if i not in claimed and titles[i] == name and condition(r)), None)
+
     for item in items:
-        name = item["paper_title"]["ja"]
-        rows = {lang: entries(page, kind, lang) for lang, page in pages.items()}
-        index = next((i for i, r in enumerate(rows["ja"]) if key(title_of(r)) == key(name)), None)
-        new = {lang: render[lang](item, lang) for lang in pages}
+        when = started(render(item, "ja"))
+        index = candidate(item, lambda r: started(r) == when)
         if index is None:
-            when = text(cell(new["ja"], "when"))
-            index = next((i for i, r in enumerate(rows["ja"])
-                          if re.match(r"\d", text(cell(r, "when"))) and text(cell(r, "when")) < when), len(rows["ja"]))
-            for lang in pages:
-                rows[lang].insert(index, new[lang])
-            log.append(f"追加 [{kind}] {when} {name}")
+            rest.append(item)
         else:
-            old = text(cell(rows["ja"][index], "when"))
-            now = text(cell(new["ja"], "when"))
-            # 経歴の「現在」などの期間表記は、開始日だけを比べる
-            if old.split(" – ")[0] == now.split(" – ")[0]:
-                continue
-            for lang in pages:
-                keep = "<details" in rows[lang][index] or "doi.org" in rows[lang][index]
-                rows[lang][index] = (re.sub(r'(class="when">).*?(</div>)',
-                                            lambda m: m[1] + cell(new[lang], "when") + m[2],
-                                            rows[lang][index], count=1) if keep else new[lang])
-            log.append(f"変更 [{kind}] {old} → {now} {name}")
+            claimed.add(index)
+
+    additions = []
+    for item in rest:
+        name = item["paper_title"]["ja"]
+        new = {lang: render(item, lang) for lang in pages}
+        index = candidate(item, lambda r: started(r) in pending)
+        if index is None:
+            additions.append((name, new))
+            continue
+        claimed.add(index)
+        log.append(f"変更 [{kind}] {started(rows['ja'][index])} → {started(new['ja'])} {name}")
         for lang in pages:
-            pages[lang] = replace_entries(pages[lang], kind, lang, rows[lang])
+            old = rows[lang][index]
+            keep = "<details" in old or "doi.org" in old  # 一覧に載らない概要・DOIは残す
+            rows[lang][index] = (re.sub(r'(class="when">).*?(</div>)',
+                                        lambda m: m[1] + cell(new[lang], "when") + m[2], old, count=1)
+                                 if keep else new[lang])
+
+    for name, new in additions:
+        when = started(new["ja"])
+        index = next((i for i, r in enumerate(rows["ja"])
+                      if re.match(r"\d", started(r)) and started(r) < when), len(rows["ja"]))
+        for lang in pages:
+            rows[lang].insert(index, new[lang])
+        note = "（同じ題名の項目があります。日付の訂正なら古い方を消してください）" if key(name) in titles else ""
+        log.append(f"追加 [{kind}] {when} {name}{note}")
+
+    for lang in pages:
+        pages[lang] = replace_entries(pages[lang], kind, lang, rows[lang])
     return log
 
 
@@ -193,6 +221,10 @@ def main():
     log, totals, dates = [], {}, []
     for path in paths:
         found, modified = parse(path)
+        broken = [k for k, (total, items) in found.items() if k in UPDATABLE and total and not items]
+        if not found or broken:
+            sys.exit(f"{path}: 一覧を読み取れませんでした {broken}。researchmap の画面構成が変わった可能性があります"
+                     "（何も書き換えていません）")
         if modified:
             dates.append(modified)
         for kind, (total, items) in found.items():

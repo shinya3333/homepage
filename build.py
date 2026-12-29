@@ -106,7 +106,7 @@ def t(value, lang):
 def link(url, label):
     if not str(url).startswith(("https://", "http://")):
         return esc(label)
-    return f'<a href="{esc(url)}" rel="noopener">{label if label.startswith("<") else esc(label)}</a>'
+    return f'<a href="{esc(url)}" rel="noopener">{esc(label)}</a>'
 
 
 def date(value, lang):

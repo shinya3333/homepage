@@ -1,15 +1,24 @@
 #!/usr/bin/env python3
 """ブラウザで保存した researchmap の HTML を読み、docs/ の公開ページを更新する（通信はしない）。
 
-使い方: python3 update_from_html.py [保存したHTML ...]
-指定がなければ、このフォルダの *researchmap*.html を読む。
+使い方:
+    python3 update_from_html.py --open          保存するページをブラウザで開く（保存は Ctrl+S で手動）
+    python3 update_from_html.py                 保存した HTML を読んで docs/ を更新する
+    python3 update_from_html.py --push          更新して、commit と push まで行う
+    python3 update_from_html.py ファイル ...     読むファイルを指定する
+
+指定がなければ、Windows の「ダウンロード」とこのフォルダの *researchmap*.html を古い順に読む。
 追加と変更だけを反映し、削除はしない。
 """
 
 import html
 import re
+import shutil
+import subprocess
 import sys
+import webbrowser
 from datetime import date as Date
+from pathlib import Path
 
 import build
 
@@ -23,6 +32,8 @@ HEADINGS = [
 UPDATABLE = ("published_papers", "misc", "presentations", "others")  # それ以外は件数の確認のみ
 LABELS = ("査読有り", "招待有り", "筆頭著者", "最終著者", "責任著者", "国際共著", "無償アクセス可")
 DATE = re.compile(r"(\d{4})年(?:(\d{1,2})月)?(?:(\d{1,2})日)?")
+PROFILE = f"https://researchmap.jp/{build.PERMALINK}"
+PAGES = ["", "/published_papers?limit=100", "/misc?limit=100", "/presentations?limit=100", "/others?limit=100"]
 ENTRY = re.compile(r'<li><div class="when">.*?</li>', re.S)
 LISTING = re.compile(r'<ul class="list">.*?</ul>(?:<details class="more">.*?</ul></details>)?', re.S)
 
@@ -156,6 +167,8 @@ def apply(pages, kind, items):
     for item in rest:
         name = item["paper_title"]["ja"]
         new = {lang: render(item, lang) for lang in pages}
+        if started(new["ja"]) in pending and candidate(item, lambda r: started(r) not in pending) is not None:
+            continue  # 掲載済みより前の状態（古い保存ファイル）は無視する
         index = candidate(item, lambda r: started(r) in pending)
         if index is None:
             additions.append((name, new))
@@ -212,10 +225,58 @@ def refresh_highlights(pages):
         pages[lang] = page[:start] + block + page[end:]
 
 
+def own_page(path):
+    """自分の researchmap ページを保存したものか（ブラウザが先頭付近に保存元URLを書く）。"""
+    with open(path, encoding="utf-8", errors="replace") as f:
+        head = f.read(2000)
+    return bool(re.search(rf"saved from url=\(\d+\){re.escape(PROFILE)}(?![\w-])", head))
+
+
+def saved_pages():
+    found = list(build.ROOT.glob("*researchmap*.html"))
+    found += Path("/mnt/c/Users").glob("*/Downloads/*researchmap*.html")
+    found += (Path.home() / "Downloads").glob("*researchmap*.html")
+    return [str(p) for p in sorted(found, key=lambda p: p.stat().st_mtime) if own_page(p)]
+
+
+def open_pages():
+    """保存してほしいページをブラウザで開く（内容の取得はしない）。"""
+    for page in PAGES:
+        url = PROFILE + page
+        if shutil.which("powershell.exe"):  # WSL では Windows のブラウザを使う
+            subprocess.run(["powershell.exe", "-NoProfile", "-Command", f"Start-Process '{url}'"])
+        else:
+            webbrowser.open(url)
+        print("開きました:", url)
+    print("各タブで Ctrl+S →「Webページ、HTMLのみ」で「ダウンロード」に保存してから、"
+          "python3 update_from_html.py --push を実行してください")
+
+
+def git(*args):
+    return subprocess.run(["git", "-C", str(build.ROOT), *args], check=True)
+
+
+def publish():
+    changed = subprocess.run(["git", "-C", str(build.ROOT), "diff", "--quiet", "HEAD", "--", "docs"]).returncode
+    if not changed:
+        print("公開ページに変更がないので、pushしません")
+        return
+    git("commit", "-q", "-m", f"researchmap の保存ページから更新 ({Date.today().isoformat()})", "--", "docs")
+    git("push")
+    print("pushしました。数分で公開ページに反映されます")
+
+
 def main():
-    paths = sys.argv[1:] or sorted(str(p) for p in build.ROOT.glob("*researchmap*.html"))
+    options = {a for a in sys.argv[1:] if a.startswith("--")}
+    if options - {"--open", "--push"}:
+        sys.exit(__doc__)
+    if "--open" in options:
+        return open_pages()
+    if "--push" in options:
+        git("pull", "--ff-only", "-q")  # GitHub の画面で追加した分を先に取り込む
+    paths = [a for a in sys.argv[1:] if not a.startswith("--")] or saved_pages()
     if not paths:
-        sys.exit("保存したHTMLがありません")
+        sys.exit("保存したHTMLがありません（--open でページを開けます）")
     files = {lang: build.OUT / build.TEXT[lang]["file"] for lang in build.TEXT}
     pages = {lang: f.read_text(encoding="utf-8") for lang, f in files.items()}
     log, totals, dates = [], {}, []
@@ -253,6 +314,8 @@ def main():
         if count != total:
             print(f"件数が合いません [{kind}] 公開ページ {count} 件 / researchmap {total} 件"
                   f"（その区分のページを保存してください）")
+    if "--push" in options:
+        publish()
 
 
 if __name__ == "__main__":

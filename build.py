@@ -6,6 +6,7 @@ import json
 import shutil
 import sys
 import urllib.request
+from datetime import date as Date
 from pathlib import Path
 
 PERMALINK = "Mabuchi-Shinya"
@@ -19,7 +20,6 @@ EXTRA_LINKS = [("GitHub", "https://github.com/shinya3333")]
 TEXT = {
     "ja": {
         "file": "index.html", "other": ("en.html", "English", "en"),
-        "about": "研究分野", "interests": "研究キーワード", "areas": "研究分野",
         "published_papers": "論文", "misc": "MISC（予稿・報告など）",
         "presentations": "講演・口頭発表等", "awards": "受賞",
         "research_projects": "共同研究・競争的資金", "career": "経歴・学歴",
@@ -27,14 +27,20 @@ TEXT = {
         "activities": "活動", "teaching_experience": "担当経験",
         "association_memberships": "所属学協会", "social_contribution": "社会貢献活動",
         "academic_contribution": "学術貢献活動", "others": "資格・その他",
-        "present": "現在", "refereed": "査読有", "submitted": "投稿中",
+        "present": "現在",
+        "highlights": "研究業績", "stat_papers": "査読付き論文", "stat_first": "うち筆頭著者 {n}",
+        "stat_talks": "講演・発表", "stat_awards": "受賞", "stat_invited": "招待講演",
+        "trend": "年度ごとの推移", "chart_papers": "論文数", "chart_talks": "講演・発表数",
+        "published": "掲載済", "pending": "投稿中・採録決定", "fy": "{y}年度", "year_head": "年度",
+        "table": "表で見る", "total": "計",
+        "note_current": "{y}年度は途中の集計です。投稿中・採録決定の論文は{y}年度に含めています。",
+        "note_year_only": "掲載月の登録がない論文は、掲載年をそのまま年度としています。", "refereed": "査読有", "submitted": "投稿中",
         "accepted": "採録決定", "invited": "招待講演", "poster": "ポスター",
         "international": "国際", "abstract": "概要", "more": "以前の{n}件を表示",
-        "updated": "最終更新", "source": "データ出典", "sep": ", ",
+        "updated": "最終更新", "credit": "このサイトはClaudeを使って作成しました", "source": "データ出典", "sep": ", ",
     },
     "en": {
         "file": "en.html", "other": ("index.html", "日本語", "ja"),
-        "about": "Research", "interests": "Research Interests", "areas": "Research Areas",
         "published_papers": "Publications", "misc": "Proceedings & Reports",
         "presentations": "Presentations", "awards": "Awards",
         "research_projects": "Grants & Projects", "career": "Career & Education",
@@ -42,10 +48,17 @@ TEXT = {
         "activities": "Activities", "teaching_experience": "Teaching",
         "association_memberships": "Memberships", "social_contribution": "Outreach",
         "academic_contribution": "Academic Service", "others": "Qualifications",
-        "present": "Present", "refereed": "Refereed", "submitted": "Under review",
+        "present": "Present",
+        "highlights": "Highlights", "stat_papers": "Refereed papers", "stat_first": "{n} as first author",
+        "stat_talks": "Presentations", "stat_awards": "Awards", "stat_invited": "Invited talks",
+        "trend": "By fiscal year (April–March)", "chart_papers": "Papers", "chart_talks": "Presentations",
+        "published": "Published", "pending": "Under review / accepted", "fy": "FY{y}", "year_head": "Fiscal year",
+        "table": "View as table", "total": "Total",
+        "note_current": "FY{y} is still in progress. Papers under review or accepted are counted in FY{y}.",
+        "note_year_only": "Papers with no publication month are counted in the fiscal year matching their publication year.", "refereed": "Refereed", "submitted": "Under review",
         "accepted": "Accepted", "invited": "Invited", "poster": "Poster",
         "international": "International", "abstract": "Abstract", "more": "Show {n} earlier items",
-        "updated": "Last updated", "source": "Data source", "sep": ", ",
+        "updated": "Last updated", "credit": "Built with Claude", "source": "Data source", "sep": ", ",
     },
 }
 
@@ -107,13 +120,16 @@ def period(item, lang, start="from_date", end="to_date"):
     return f"{a} – {b}" if b and a != b else a
 
 
+def is_me(name):
+    return name.replace(" ", "").replace("　", "").lower() in ("馬渕慎也", "shinyamabuchi", "mabuchishinya")
+
+
 def names(value, lang):
     people = t(value, lang) or []
     out = []
     for p in people:
         name = p.get("name", "")
-        me = name.replace(" ", "").replace("　", "").lower() in ("馬渕慎也", "shinyamabuchi", "mabuchishinya")
-        out.append(f"<strong>{esc(name)}</strong>" if me else esc(name))
+        out.append(f"<strong>{esc(name)}</strong>" if is_me(name) else esc(name))
     return TEXT[lang]["sep"].join(out)
 
 
@@ -176,13 +192,6 @@ def presentation(item, lang):
                  [names(item.get("presenters"), lang), " · ".join(v for v in venue if v)], badges)
 
 
-def award(item, lang):
-    detail = t(item.get("award_title"), lang)
-    return entry(date(item.get("award_date"), lang),
-                 link(item_url(item), t(item.get("award_name"), lang)),
-                 [esc(detail), esc(t(item.get("association"), lang))])
-
-
 def project(item, lang):
     org = [t(item.get("offer_organization"), lang), t(item.get("system_name"), lang)]
     return entry(period(item, lang), esc(t(item.get("research_project_title"), lang)),
@@ -216,7 +225,6 @@ RENDERERS = {
     "published_papers": (paper, "publication_date"),
     "presentations": (presentation, "publication_date"),
     "misc": (paper, "publication_date"),
-    "awards": (award, "award_date"),
     "research_projects": (project, "from_date"),
     "research_experience": (experience, "from_date"),
     "education": (experience, "from_date"),
@@ -232,7 +240,6 @@ LAYOUT = [
     ("publications", "published_papers", ["published_papers"], None),
     ("presentations", "presentations", ["presentations"], 8),
     ("misc", "misc", ["misc"], 5),
-    ("awards", "awards", ["awards"], None),
     ("projects", "research_projects", ["research_projects"], None),
     ("career", "career", ["research_experience", "education"], None),
     ("activities", "activities", ["teaching_experience", "social_contribution", "academic_contribution",
@@ -251,6 +258,112 @@ def listing(kind, items, lang, limit):
             f'<ul class="list">{"".join(rows[limit:])}</ul></details>')
 
 
+def fiscal_year(value):
+    """"2026-03" → 2025。月がなければ年をそのまま年度とする。"""
+    year = int(value[:4])
+    return year - 1 if len(value) >= 7 and int(value[5:7]) < 4 else year
+
+
+def paper_status(item):
+    return split_status(t(item.get("paper_title"), "ja"))[1]
+
+
+def stats(sections, lang):
+    T = TEXT[lang]
+    papers = [p for p in sections.get("published_papers", []) if p.get("referee") and not paper_status(p)]
+    first = sum(is_me((t(p.get("authors"), "ja") or [{}])[0].get("name", "")) for p in papers)
+    talks = sections.get("presentations", [])
+    tiles = [("publications", T["stat_papers"], len(papers), T["stat_first"].format(n=first)),
+             ("presentations", T["stat_talks"], len(talks), ""),
+             ("awards", T["stat_awards"], len(sections.get("awards", [])), ""),
+             ("presentations", T["stat_invited"], sum(bool(p.get("invited")) for p in talks), "")]
+    return "".join(
+        f'<li><a href="#{anchor}"><span class="label">{label}</span><span class="value">{value}</span>'
+        f'<span class="note">{note}</span></a></li>'
+        for anchor, label, value, note in tiles if value)
+
+
+def yearly_counts(sections, today):
+    """年度 → [掲載済の論文, 投稿中・採録決定の論文, 講演・発表]。間の年度は0で埋める。"""
+    current = today.year - 1 if today.month < 4 else today.year
+    counts = {}
+    for p in sections.get("published_papers", []):
+        if paper_status(p):  # 掲載日は仮の値なので、現在の年度に数える
+            counts.setdefault(current, [0, 0, 0])[1] += 1
+        elif p.get("publication_date"):
+            counts.setdefault(fiscal_year(p["publication_date"]), [0, 0, 0])[0] += 1
+    for p in sections.get("presentations", []):
+        if p.get("publication_date"):
+            counts.setdefault(fiscal_year(p["publication_date"]), [0, 0, 0])[2] += 1
+    if not counts:
+        return {}, current
+    return {y: counts.get(y, [0, 0, 0]) for y in range(min(counts), max(counts) + 1)}, current
+
+
+def columns(counts, lang, top, keys):
+    """1枚分の縦棒。keys は積み上げる系列（下から順）の (列番号, CSSクラス, 系列名)。"""
+    T = TEXT[lang]
+    out = []
+    for year, row in counts.items():
+        label = T["fy"].format(y=year)
+        total = sum(row[i] for i, _, _ in keys)
+        segments = "".join(
+            f'<span class="seg {css}" style="height:{row[i] / top * 100:.1f}%"></span>'
+            for i, css, _ in reversed(keys) if row[i])
+        tip = "<br>".join(f"{name}: {row[i]}" for i, _, name in keys)
+        spoken = f"{label} " + " ".join(f"{name} {row[i]}" for i, _, name in keys)
+        out.append(
+            f'<div class="col" tabindex="0" role="img" aria-label="{esc(spoken)}">'
+            f'<div class="bar"><span class="num">{total}</span>{segments}</div>'
+            f'<div class="year">{label}</div><div class="tip"><b>{label}</b><br>{tip}</div></div>')
+    return f'<div class="plot">{"".join(out)}</div>'
+
+
+def chart(sections, lang, today):
+    T = TEXT[lang]
+    counts, current = yearly_counts(sections, today)
+    if not counts:
+        return ""
+    # 2枚の目盛りは共通にして、高さをそのまま比べられるようにする
+    top = max(max(row[0] + row[1], row[2]) for row in counts.values()) or 1
+    paper_keys = [(0, "done", T["published"]), (1, "pending", T["pending"])]
+    talk_keys = [(2, "done", T["chart_talks"])]
+    legend = "".join(f'<span><i class="seg {css}"></i>{name}</span>' for _, css, name in paper_keys)
+    head = [T["year_head"], T["published"], T["pending"], T["chart_talks"]]
+    rows = "".join(
+        f'<tr><th scope="row">{T["fy"].format(y=y)}</th>' + "".join(f"<td>{v}</td>" for v in row) + "</tr>"
+        for y, row in counts.items())
+    totals = "".join(f"<td>{sum(col)}</td>" for col in zip(*counts.values()))
+    notes = []
+    if current in counts:
+        notes.append(T["note_current"].format(y=current))
+    if any(len(p.get("publication_date", "")) == 4 and not paper_status(p)
+           for p in sections.get("published_papers", [])):
+        notes.append(T["note_year_only"])
+    return (
+        f'<h3>{T["trend"]}</h3><div class="charts">'
+        f'<figure><figcaption>{T["chart_papers"]}</figcaption><div class="legend">{legend}</div>'
+        f'{columns(counts, lang, top, paper_keys)}</figure>'
+        f'<figure><figcaption>{T["chart_talks"]}</figcaption><div class="legend"></div>'
+        f'{columns(counts, lang, top, talk_keys)}</figure></div>'
+        f'<p class="footnote">{" ".join(notes)}</p>'
+        f'<details><summary>{T["table"]}</summary><table><thead><tr>'
+        + "".join(f'<th scope="col">{h}</th>' for h in head)
+        + f'</tr></thead><tbody>{rows}<tr><th scope="row">{T["total"]}</th>{totals}</tr></tbody></table></details>')
+
+
+def award_cards(sections, lang):
+    cards = []
+    for item in sorted(sections.get("awards", []), key=lambda i: i.get("award_date") or "", reverse=True):
+        detail = t(item.get("award_title"), lang)
+        cards.append(
+            f'<li><div class="when">{esc(date(item.get("award_date"), lang))}</div>'
+            f'<div class="title">{link(item_url(item), t(item.get("award_name"), lang))}</div>'
+            f'<div class="meta">{esc(t(item.get("association"), lang))}</div>'
+            + (f'<div class="meta">{esc(detail)}</div>' if detail else "") + "</li>")
+    return f'<ul class="cards">{"".join(cards)}</ul>'
+
+
 def page(profile, sections, lang, avatar):
     T = TEXT[lang]
     name = lambda l: (f'{profile["family_name"][l]} {profile["given_name"][l]}' if l == "ja"
@@ -267,16 +380,13 @@ def page(profile, sections, lang, avatar):
     links += EXTRA_LINKS
     link_html = "".join(f"<li>{link(url, label)}</li>" for label, url in links if url)
 
-    blocks, nav = [], []
-    interests = sections.get("research_interests", [])
-    areas = sections.get("research_areas", [])
-    if interests or areas:
-        chips = "".join(f'<li>{esc(t(i.get("keyword"), lang))}</li>' for i in interests)
-        area = "".join(f'<li>{esc(t(a.get("discipline"), lang))} / {esc(t(a.get("research_field"), lang))}</li>'
-                       for a in areas)
-        nav.append(("research", T["about"]))
-        blocks.append(f'<section id="research"><h2>{T["about"]}</h2><h3>{T["interests"]}</h3>'
-                      f'<ul class="chips">{chips}</ul><h3>{T["areas"]}</h3><ul class="plain">{area}</ul></section>')
+    chips = "".join(f'<li>{esc(t(i.get("keyword"), lang))}</li>' for i in sections.get("research_interests", []))
+    nav = [("highlights", T["highlights"])]
+    blocks = [f'<section id="highlights"><h2>{T["highlights"]}</h2><ul class="stats">{stats(sections, lang)}</ul>'
+              f'{chart(sections, lang, Date.today())}</section>']
+    if sections.get("awards"):
+        nav.append(("awards", T["awards"]))
+        blocks.append(f'<section id="awards"><h2>{T["awards"]}</h2>{award_cards(sections, lang)}</section>')
 
     for anchor, heading, kinds, limit in LAYOUT:
         present = [k for k in kinds if sections.get(k)]
@@ -311,13 +421,14 @@ def page(profile, sections, lang, avatar):
 <h1>{esc(main_name)}</h1>
 <p class="sub">{esc(sub_name)}</p>
 <p>{affiliation}</p>
+<ul class="chips">{chips}</ul>
 <ul class="links">{link_html}</ul>
 </div>
 </header>
 <main class="wrap">
 {"".join(blocks)}
 </main>
-<footer class="wrap">{T["updated"]}: {esc(modified)} · {T["source"]}: {link(f"https://researchmap.jp/{PERMALINK}", "researchmap")}</footer>
+<footer class="wrap">{T["updated"]}: {esc(modified)} · {T["source"]}: {link(f"https://researchmap.jp/{PERMALINK}", "researchmap")} · {T["credit"]}</footer>
 </body>
 </html>
 """

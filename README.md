@@ -3,20 +3,26 @@
 [researchmap](https://researchmap.jp/Mabuchi-Shinya) の公開データから生成する個人サイトです。
 公開先: https://shinya3333.github.io/homepage/
 
-## 初回の設定（1回だけ）
+## 公開の設定（1回だけ）
 
-GitHub のリポジトリで **Settings → Pages → Build and deployment → Source** を **GitHub Actions** にします。
-その後、**Actions → Build and deploy → Run workflow** を実行します。
+**Settings → Pages → Build and deployment → Source** を **Deploy from a branch** にし、`main` ブランチの `/docs` を選びます。
+**Actions → Build and deploy** は無効（Disable workflow）にします。
 
 ## 内容の更新
 
-researchmap を編集すれば、毎日 03:00（JST）ごろに自動で反映されます。すぐ反映したいときは Run workflow を実行します。
-リポジトリが60日間更新されないと、GitHub が定期実行を停止します。その場合は Actions の画面から有効化し直してください。
+`docs/` の生成済みHTMLをそのまま公開しています。自動更新はありません。
+
+```bash
+python3 build.py
+```
+
+生成できたら `docs/` を commit して push します。
+researchmap の API が 403 を返す場合は生成できず、`docs/` は前のまま残ります。
 
 ## 手元で確認
 
 ```bash
-python3 build.py && python3 -m http.server -d _site 8000
+python3 -m http.server -d docs 8000
 ```
 
 ## 数値の数え方

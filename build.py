@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""researchmap の公開データから個人サイトを _site/ に生成する（標準ライブラリのみ）。"""
+"""researchmap の公開データから個人サイトを docs/ に生成する（標準ライブラリのみ）。"""
 
 import html
 import json
@@ -12,7 +12,7 @@ from pathlib import Path
 PERMALINK = "Mabuchi-Shinya"
 API = f"https://api.researchmap.jp/{PERMALINK}"
 ROOT = Path(__file__).resolve().parent
-OUT = ROOT / "_site"
+OUT = ROOT / "docs"
 
 # researchmap にない追加リンクはここに足す
 EXTRA_LINKS = [("GitHub", "https://github.com/shinya3333")]

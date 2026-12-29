@@ -19,6 +19,17 @@ python3 build.py
 生成できたら `docs/` を commit して push します。
 researchmap の API が 403 を返す場合は生成できず、`docs/` は前のまま残ります。
 
+### API が使えないとき: 保存した HTML から更新する
+
+1. ログアウトした状態のブラウザで researchmap のページを開き、`Ctrl+S`（Webページ、HTMLのみ）で保存します。一覧は URL の末尾に `?limit=100` を付けます。
+2. ファイルをこのフォルダに置き、次を実行します。
+
+```bash
+python3 update_from_html.py
+```
+
+追加と変更だけを `docs/` に反映します（削除はしません）。自動で反映するのは論文・MISC・講演発表・その他で、ほかの区分は件数が合わないときに知らせます。
+
 ## 手元で確認
 
 ```bash

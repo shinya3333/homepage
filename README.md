@@ -52,6 +52,6 @@ python3 -m http.server -d docs 8000
 | 内容 | 場所 |
 | --- | --- |
 | researchmap にないリンク | `build.py` の `EXTRA_LINKS` |
-| 章の順番・最初に表示する件数 | `build.py` の `LAYOUT` |
+| 章の順番・最初に表示する件数 | `build.py` の `LAYOUT` と `FOLD` |
 | 冒頭の業績の数値・年度別グラフ | `build.py` の `stats` と `chart` |
 | 色・レイアウト | `style.css` |

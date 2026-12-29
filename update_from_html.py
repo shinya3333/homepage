@@ -105,7 +105,7 @@ def region(page, kind, lang):
     if len(kinds) > 1:
         start = page.index(f"<h3>{T[kind]}</h3>", start)
     match = LISTING.search(page, start, end)
-    return match.start(), match.end(), limit
+    return match.start(), match.end(), build.FOLD.get(kind, limit)
 
 
 def entries(page, kind, lang):

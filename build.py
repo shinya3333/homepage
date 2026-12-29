@@ -247,6 +247,10 @@ LAYOUT = [
 ]
 
 
+# 章の中の一部の区分だけを折りたたむ件数（章全体の件数は LAYOUT で指定する）
+FOLD = {"social_contribution": 5}
+
+
 def listing(kind, items, lang, limit):
     render, key = RENDERERS[kind]
     ordered = sorted(items, key=lambda i: i.get(key) or "", reverse=True)
@@ -396,7 +400,7 @@ def page(profile, sections, lang, avatar):
         present = [k for k in kinds if sections.get(k)]
         if not present:
             continue
-        body = "".join((f"<h3>{T[k]}</h3>" if len(kinds) > 1 else "") + listing(k, sections[k], lang, limit)
+        body = "".join((f"<h3>{T[k]}</h3>" if len(kinds) > 1 else "") + listing(k, sections[k], lang, FOLD.get(k, limit))
                        for k in present)
         nav.append((anchor, T[heading]))
         blocks.append(f'<section id="{anchor}"><h2>{T[heading]}</h2>{body}</section>')

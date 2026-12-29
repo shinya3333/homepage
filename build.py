@@ -28,7 +28,7 @@ TEXT = {
         "association_memberships": "所属学協会", "social_contribution": "社会貢献活動",
         "academic_contribution": "学術貢献活動", "others": "資格・その他",
         "present": "現在",
-        "highlights": "研究業績", "stat_papers": "査読付き論文", "stat_first": "うち筆頭著者 {n}",
+        "highlights": "研究業績", "stat_papers": "論文", "stat_first": "うち筆頭著者 {n}",
         "stat_talks": "講演・発表", "stat_awards": "受賞", "stat_invited": "招待講演",
         "trend": "年度ごとの推移", "chart_papers": "論文数", "chart_talks": "講演・発表数",
         "published": "掲載済", "pending": "投稿中・採録決定", "fy": "{y}年度", "year_head": "年度",
@@ -49,7 +49,7 @@ TEXT = {
         "association_memberships": "Memberships", "social_contribution": "Outreach",
         "academic_contribution": "Academic Service", "others": "Qualifications",
         "present": "Present",
-        "highlights": "Highlights", "stat_papers": "Refereed papers", "stat_first": "{n} as first author",
+        "highlights": "Highlights", "stat_papers": "Papers", "stat_first": "{n} as first author",
         "stat_talks": "Presentations", "stat_awards": "Awards", "stat_invited": "Invited talks",
         "trend": "By fiscal year (April–March)", "chart_papers": "Papers", "chart_talks": "Presentations",
         "published": "Published", "pending": "Under review / accepted", "fy": "FY{y}", "year_head": "Fiscal year",
@@ -270,10 +270,14 @@ def paper_status(item):
 
 def stats(sections, lang):
     T = TEXT[lang]
-    papers = [p for p in sections.get("published_papers", []) if p.get("referee") and not paper_status(p)]
+    papers = sections.get("published_papers", [])
+    pending = sum(bool(paper_status(p)) for p in papers)
+    breakdown = f'{T["published"]} {len(papers) - pending}'
+    if pending:
+        breakdown += f' · {T["pending"]} {pending}'
     first = sum(is_me((t(p.get("authors"), "ja") or [{}])[0].get("name", "")) for p in papers)
     talks = sections.get("presentations", [])
-    tiles = [("publications", T["stat_papers"], len(papers), T["stat_first"].format(n=first)),
+    tiles = [("publications", T["stat_papers"], len(papers), breakdown + "<br>" + T["stat_first"].format(n=first)),
              ("presentations", T["stat_talks"], len(talks), ""),
              ("awards", T["stat_awards"], len(sections.get("awards", [])), ""),
              ("presentations", T["stat_invited"], sum(bool(p.get("invited")) for p in talks), "")]
